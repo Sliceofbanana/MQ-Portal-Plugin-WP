@@ -16,6 +16,7 @@ class MQP_Review_Requests {
 
 	const DELAYS   = array( 0 => 'Right away', 2 => '2 hours later', 6 => '6 hours later', 24 => '1 day later', 48 => '2 days later', 72 => '3 days later' );
 	const GAP_DAYS = 60; // At most one review email per customer address in this many days.
+	const RETRIES  = 3;  // A review email that fails is tried again this many times, an hour apart.
 
 	const STATUSES = array(
 		'manual'   => 'Not emailed (copy the message)',
@@ -192,6 +193,7 @@ class MQP_Review_Requests {
 			'email'       => $r['email'],
 			'send_at'     => $r['send_at'],
 			'sent_at'     => $r['sent_at'],
+			'tries'       => (int) ( $r['tries'] ?? 0 ),
 			'opened_at'   => $r['opened_at'],
 			'reviewed_at' => $r['reviewed_at'],
 			'rating'      => $rating,
@@ -219,9 +221,54 @@ class MQP_Review_Requests {
 		if ( ! $wpdb->update( mqp_table( 'review_requests' ), array( 'status' => 'sent', 'sent_at' => mqp_now() ), array( 'id' => $r['id'], 'status' => 'waiting' ) ) ) {
 			return;
 		}
+		if ( self::deliver( $r ) ) {
+			return;
+		}
+		// Didn't go out (e.g. the mail server refused it): try again an hour later, up to RETRIES times.
+		$tries = (int) ( $r['tries'] ?? 0 ) + 1;
+		$retry = $tries <= self::RETRIES;
+		$wpdb->update(
+			mqp_table( 'review_requests' ),
+			array(
+				'status'  => $retry ? 'waiting' : 'failed',
+				'send_at' => $retry ? wp_date( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ) : null,
+				'sent_at' => null,
+				'tries'   => $tries,
+			),
+			array( 'id' => $r['id'], 'status' => 'sent' )
+		);
+	}
+
+	/**
+	 * "Send again" in the portal: emails a failed review request now.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function resend( $kind, $ref_id ) {
+		global $wpdb;
+		$r = self::by_ref( $kind, $ref_id );
+		if ( ! $r || 'failed' !== $r['status'] ) {
+			return new WP_Error( 'mqp_state', 'This review email is not waiting to be sent again. Refresh and try again.' );
+		}
+		if ( ! is_email( $r['email'] ) ) {
+			return new WP_Error( 'mqp_email', 'This customer has no email address on file. Copy the message instead.' );
+		}
+		// Claim it first: a double click never sends it twice.
+		if ( ! $wpdb->update( mqp_table( 'review_requests' ), array( 'status' => 'sent', 'sent_at' => mqp_now(), 'send_at' => null ), array( 'id' => $r['id'], 'status' => 'failed' ) ) ) {
+			return new WP_Error( 'mqp_state', 'This review email is already being sent. Refresh and try again.' );
+		}
+		if ( self::deliver( $r ) ) {
+			return true;
+		}
+		$wpdb->update( mqp_table( 'review_requests' ), array( 'status' => 'failed', 'sent_at' => null ), array( 'id' => $r['id'], 'status' => 'sent' ) );
+		return new WP_Error( 'mqp_mail', 'The email still could not be sent. Check the site\'s email settings (System → Settings → Send test email), or copy the message instead.' );
+	}
+
+	/** Sends the review email. */
+	private static function deliver( array $r ) {
 		$first   = strtok( trim( (string) $r['customer_name'] ), ' ' );
 		$company = MQP_Mail::sender();
-		$ok      = MQP_Mail::send(
+		return MQP_Mail::send(
 			$r['email'],
 			( $first ? $first . ', how' : 'How' ) . ' did we do with your order?',
 			'How was your order?',
@@ -233,9 +280,6 @@ class MQP_Review_Requests {
 			),
 			array( 'Rate your order', self::link( $r['token'] ) )
 		);
-		if ( ! $ok ) {
-			$wpdb->update( mqp_table( 'review_requests' ), array( 'status' => 'failed' ), array( 'id' => $r['id'] ) );
-		}
 	}
 
 	/* ---------- The customer's review page ---------- */

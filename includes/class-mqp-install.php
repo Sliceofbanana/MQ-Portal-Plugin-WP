@@ -110,6 +110,14 @@ class MQP_Install {
 			global $wpdb;
 			$wpdb->query( 'UPDATE ' . mqp_table( 'errors' ) . " SET resolved_at = '" . esc_sql( mqp_now() ) . "', seen = 1 WHERE kind = 'email' AND message LIKE 'You must provide at least one recipient%' AND (detail LIKE '%Email Changed%' OR detail LIKE '%Password Changed%')" ); // phpcs:ignore WordPress.DB.PreparedSQL
 		}
+		if ( $old && $old < 22 ) {
+			// 1.33.2: failed review emails are retried. Ones that failed in the last 7 days go out again
+			// on the next hourly run (with up to 3 more tries).
+			global $wpdb;
+			$wpdb->query( $wpdb->prepare( 'UPDATE ' . mqp_table( 'review_requests' ) . " SET status = 'waiting', send_at = %s, sent_at = NULL, tries = 0 WHERE status = 'failed' AND email <> '' AND review_id IS NULL AND created_at >= %s", mqp_now(), wp_date( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+			// Older failures never went out: they no longer count as "sent".
+			$wpdb->query( 'UPDATE ' . mqp_table( 'review_requests' ) . " SET sent_at = NULL WHERE status = 'failed'" ); // phpcs:ignore WordPress.DB.PreparedSQL
+		}
 		if ( $old && $old < 17 ) {
 			// 1.26.0: online orders take files up to 100 MB each (the owner's request); a saved 50 follows.
 			$s = get_option( MQP_Settings::OPTION, array() );
@@ -585,6 +593,7 @@ class MQP_Install {
   status varchar(10) NOT NULL DEFAULT 'manual',
   send_at datetime DEFAULT NULL,
   sent_at datetime DEFAULT NULL,
+  tries tinyint(3) unsigned NOT NULL DEFAULT 0,
   opened_at datetime DEFAULT NULL,
   review_id bigint(20) unsigned DEFAULT NULL,
   reviewed_at datetime DEFAULT NULL,

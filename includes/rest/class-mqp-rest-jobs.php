@@ -24,6 +24,7 @@ class MQP_REST_Jobs {
 		'notify'        => array( 'mq_deliver', array( 'ready' ), null ),
 		'email_ready'   => array( 'mq_deliver', array( 'ready' ), null ),
 		'delivered'     => array( 'mq_deliver', array( 'ready' ), 'delivered' ),
+		'review_resend' => array( 'mq_deliver', array( 'delivered' ), null ),
 		'priority'      => array( 'mq_sales', array( 'sales', 'creatives', 'production', 'qc', 'ready' ), null ),
 		'note'          => array( 'mq_access_portal', array( 'sales', 'creatives', 'production', 'qc', 'ready', 'delivered' ), null ),
 	);
@@ -518,6 +519,14 @@ class MQP_REST_Jobs {
 				break;
 			case 'delivered':
 				$update['delivered_at'] = mqp_now();
+				break;
+			case 'review_resend':
+				// "Send again" on a review email that failed.
+				$sent = MQP_Review_Requests::resend( 'job', $id );
+				if ( is_wp_error( $sent ) ) {
+					return MQP_REST::error( $sent->get_error_message(), 'mqp_mail' === $sent->get_error_code() ? 500 : 409 );
+				}
+				$note = 'Review request emailed again';
 				break;
 			case 'priority':
 				$update['priority'] = $job['priority'] ? 0 : 1;

@@ -9,7 +9,7 @@ const ACTION_LABELS = {
   created: 'Job order created', save_specs: 'Specifications', assign: 'Sales person assigned', to_creatives: 'Sent to Creatives',
   needs_editing: 'Needs editing', back_to_sales: 'Returned to Sales', approve_files: 'Approved for printing', approve_print: 'Approved for printing by Sales (no Creatives)',
   printed: 'Printed / produced', qc_approve: 'QC approved — ready for delivery', qc_reject: 'QC rejected',
-  notify: 'Customer notified', email_ready: 'Ready email sent', delivered: 'Delivered', priority: 'Priority', note: 'Note', payment: 'Payment',
+  notify: 'Customer notified', email_ready: 'Ready email sent', delivered: 'Delivered', review_resend: 'Review email sent again', priority: 'Priority', note: 'Note', payment: 'Payment',
   cancelled: 'Cancelled', file_design: 'Design attached', file_proof: 'Proof attached', file_reference: 'File attached', file_customer: 'Customer file attached', online_order: 'Online order received',
 };
 
@@ -307,10 +307,17 @@ function stageActions(job, act) {
       const status = r.status === 'reviewed'
         ? `Review received${r.rating ? ' · ' + '★'.repeat(r.rating) : ''} · ${fmtDate(r.reviewed_at, true)}`
         : r.status === 'sent' ? `Emailed to ${r.email} · ${fmtDate(r.sent_at, true)}${r.opened_at ? ' · opened' : ''}`
-        : r.status === 'waiting' ? `Email to ${r.email} goes out ${fmtDate(r.send_at, true)}`
-        : r.status === 'failed' ? 'The email could not be sent. Copy the message below instead.'
+        : r.status === 'waiting' ? (r.tries
+          ? `The email to ${r.email} didn't go out. Trying again ${fmtDate(r.send_at, true)}.`
+          : `Email to ${r.email} goes out ${fmtDate(r.send_at, true)}`)
+        : r.status === 'failed' ? `The email to ${r.email} could not be sent. Send it again, or copy the message below instead.`
         : r.email ? 'Not emailed (already asked recently, or emails are off). Copy the message below.' : 'No email on file. Copy the message below and send it on Messenger or Viber.';
       box.append(h('h3', 'Ask for a review'), h('p', badge(r.label, tone), ' ', h('span.muted', status)));
+      if (r.status === 'failed' && r.email) {
+        box.append(h('div.actions', btn('Send again', async e => {
+          if (await act('review_resend', {}, e.currentTarget)) toast('Review email sent to ' + r.email + '.', 'ok');
+        }, 'btn-primary')));
+      }
       if (r.status !== 'reviewed') {
         const msg = h('textarea.ready-msg', { rows: 4, 'aria-label': 'Review request message', value: r.message });
         box.append(h('div.ready-msg-wrap', h('span.muted', 'Message for the customer (you can edit it before sending)'), msg,

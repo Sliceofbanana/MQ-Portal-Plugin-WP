@@ -6,6 +6,14 @@
 defined( 'ABSPATH' ) || exit;
 
 return array(
+	'1.33.2' => array(
+		'date'  => '2026-12-03',
+		'items' => array(
+			'Review emails that fail to send (e.g. "Could not instantiate mail function") are now tried again automatically, every hour, up to 3 more times. The delivered job order shows "Trying again" with the time.',
+			'New "Send again" button on a delivered job order whose review email failed. If it still cannot be sent, the portal says so and you can copy the message instead.',
+			'Review emails that failed in the last 7 days are sent again on the next hourly run after this update. A failed email no longer counts as "sent" in Reviews → Settings.',
+		),
+	),
 	'1.33.1' => array(
 		'date'  => '2026-11-19',
 		'items' => array(
