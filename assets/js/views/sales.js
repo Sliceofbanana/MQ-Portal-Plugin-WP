@@ -393,7 +393,14 @@ async function docView(body, id) {
         doc.due_date ? [h('dt', 'Due'), h('dd', fmtDate(doc.due_date))] : null,
         doc.valid_until ? [h('dt', 'Valid until'), h('dd', fmtDate(doc.valid_until))] : null,
         h('dt', 'Prepared by'), h('dd', doc.created_by ? doc.created_by.name : '—'),
-        h('dt', 'Sales person'), h('dd', doc.sales_person ? doc.sales_person.name : 'Not assigned')))),
+        h('dt', 'Sales person'), h('dd', doc.sales_person ? doc.sales_person.name : 'Not assigned'),
+        doc.emailed_at ? [
+          h('dt', 'Emailed'), h('dd', fmtDate(doc.emailed_at, true), doc.emailed_to ? h('div.muted', doc.emailed_to) : null),
+          h('dt', 'Opened'), h('dd', doc.opened_at
+            ? [fmtDate(doc.opened_at, true), doc.open_count > 1 ? h('span.muted', ` · opened ${doc.open_count} times`) : null]
+            : h('span.muted', 'Not yet'),
+          h('div.muted.small', 'A best guess: some email apps hide images, so a read email can show "Not yet"; Apple Mail can show "Opened" before it is read.')),
+        ] : null))),
     h('section.card', h('h3', 'Items'), table(doc.items, [
       { label: 'Description', render: i => h('div', i.description, i.is_estimate ? ' (estimate)' : '', i.specs ? h('div.muted.pre', i.specs) : null) },
       { label: 'Qty', render: i => `${Number(i.qty)} ${i.unit}`, class: 'num' },

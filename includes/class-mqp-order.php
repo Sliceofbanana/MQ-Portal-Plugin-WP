@@ -1271,7 +1271,7 @@ html.mqo-lock,html.mqo-lock body{overflow:hidden!important}
 	 * what is paid and what is left, and the payment QR codes (like emailing a quotation).
 	 * Returns false when the email could not be sent.
 	 */
-	public static function email_invoice( array $doc, $email ) {
+	public static function email_invoice( array $doc, $email, $pixel = null ) {
 		global $wpdb;
 		$rows = array();
 		foreach ( $doc['items'] as $i ) {
@@ -1299,6 +1299,7 @@ html.mqo-lock,html.mqo-lock body{overflow:hidden!important}
 			$blocks[] = 'To pay, scan one of these QR codes and pay ₱' . number_format( $balance, 2 ) . ', then send us the screenshot' . ( $order ? ' with your order number ' . $order['reference'] : '' ) . '.';
 			$blocks[] = self::qr_block();
 		}
+		$blocks[] = $pixel;
 		$cfg  = self::config();
 		$sent = MQP_Mail::send(
 			$email,

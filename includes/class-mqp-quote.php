@@ -51,6 +51,12 @@ class MQP_Quote {
 			'callback'            => array( __CLASS__, 'accept' ),
 			'permission_callback' => '__return_true',
 		) );
+		// The invisible image in invoice and quotation emails: records when the customer opens it.
+		register_rest_route( 'mq/v1', '/public/open/(?P<token>[A-Za-z0-9]{32})', array(
+			'methods'             => 'GET',
+			'callback'            => array( __CLASS__, 'opened' ),
+			'permission_callback' => '__return_true',
+		) );
 		register_rest_route( 'mq/v1', '/documents/(?P<id>\d+)/send', array(
 			'methods'             => 'POST',
 			'callback'            => array( __CLASS__, 'send' ),
@@ -440,7 +446,7 @@ class MQP_Quote {
 	}
 
 	/** Returns false when the email could not be sent. */
-	private static function email_customer( array $doc, $email, $link, $pricing ) {
+	private static function email_customer( array $doc, $email, $link, $pricing, $pixel = null ) {
 		$first = strtok( $doc['customer_name'], ' ' );
 		if ( $pricing ) {
 			return MQP_Mail::send( $email, 'We received your quotation request ' . $doc['number'], 'Thank you, ' . $first . '!',
@@ -448,7 +454,7 @@ class MQP_Quote {
 				array( 'View your request', $link ) );
 		}
 		return MQP_Mail::send( $email, 'Your quotation ' . $doc['number'], 'Your quotation is ready',
-			array( 'Hi ' . $first . ', here is your quotation ' . $doc['number'] . ', valid until ' . mysql2date( 'F j, Y', $doc['valid_until'] ) . '.', self::items_block( $doc ), 'Reply to this email or message us to place your order.' ),
+			array_values( array_filter( array( 'Hi ' . $first . ', here is your quotation ' . $doc['number'] . ', valid until ' . mysql2date( 'F j, Y', $doc['valid_until'] ) . '.', self::items_block( $doc ), 'Reply to this email or message us to place your order.', $pixel ) ) ),
 			array( 'View or print your quotation', $link ) );
 	}
 
@@ -465,6 +471,42 @@ class MQP_Quote {
 	}
 
 	/* ---------- Staff: send the priced quotation ---------- */
+
+	/* ---------- Email open tracking ---------- */
+
+	/** The invisible 1×1 image that tells us the customer opened the email (when their email app loads images). */
+	private static function pixel( $token ) {
+		$url = MQP_Domain::to_main( rest_url( 'mq/v1/public/open/' . $token ) );
+		return array( 'html' => '<img src="' . esc_url( $url ) . '" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;margin:0;padding:0">' );
+	}
+
+	/** After a send: who it went to and when; "Opened" starts again for this email. */
+	private static function mark_sent( array $doc, $email, $token ) {
+		global $wpdb;
+		$wpdb->update(
+			mqp_table( 'documents' ),
+			array( 'emailed_at' => mqp_now(), 'emailed_to' => $email, 'open_token' => $token, 'opened_at' => null, 'open_count' => 0 ),
+			array( 'id' => (int) $doc['id'] )
+		);
+	}
+
+	/** GET /public/open/{token}: the customer's email app loaded the image. Always answers with the image. */
+	public static function opened( WP_REST_Request $req ) {
+		global $wpdb;
+		$t   = mqp_table( 'documents' );
+		$doc = $wpdb->get_row( $wpdb->prepare( "SELECT id, type, number, job_id, opened_at FROM $t WHERE open_token = %s", (string) $req['token'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
+		if ( $doc ) {
+			$now = mqp_now();
+			$wpdb->query( $wpdb->prepare( "UPDATE $t SET open_count = open_count + 1, opened_at = COALESCE(opened_at, %s) WHERE id = %d", $now, (int) $doc['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+			if ( ! $doc['opened_at'] && $doc['job_id'] ) {
+				MQP_REST_Jobs::event( (int) $doc['job_id'], 'note', '', '', ucfirst( $doc['type'] ) . ' ' . $doc['number'] . ' email opened by the customer' );
+			}
+		}
+		nocache_headers();
+		header( 'Content-Type: image/gif' );
+		echo base64_decode( 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' ); // phpcs:ignore
+		exit;
+	}
 
 	/** The email did not go out: say so to staff (instead of "emailed") and log it. */
 	private static function send_failed( array $doc, $email ) {
@@ -493,10 +535,12 @@ class MQP_Quote {
 			}
 		}
 		// Invoices (e.g. an online order once priced): the updated invoice with the QR codes.
+		$open = wp_generate_password( 32, false, false );
 		if ( $invoice ) {
-			if ( ! MQP_Order::email_invoice( $doc, $email ) ) {
+			if ( ! MQP_Order::email_invoice( $doc, $email, self::pixel( $open ) ) ) {
 				return self::send_failed( $doc, $email );
 			}
+			self::mark_sent( $doc, $email, $open );
 			mqp_log( 'invoice_sent', array( 'reason' => $doc['number'] . ' → ' . $email ) );
 			$out            = MQP_REST_Documents::load( (int) $doc['id'] );
 			$out['sent_to'] = $email;
@@ -505,9 +549,10 @@ class MQP_Quote {
 		$token = $doc['public_token'] ? $doc['public_token'] : wp_generate_password( 32, false, false );
 		$wpdb->update( mqp_table( 'documents' ), array( 'public_token' => $token, 'status' => 'open', 'updated_at' => mqp_now() ), array( 'id' => (int) $doc['id'] ) );
 		$doc['status'] = 'open';
-		if ( ! self::email_customer( $doc, $email, self::view_url( $token ), false ) ) {
+		if ( ! self::email_customer( $doc, $email, self::view_url( $token ), false, self::pixel( $open ) ) ) {
 			return self::send_failed( $doc, $email );
 		}
+		self::mark_sent( $doc, $email, $open );
 		mqp_log( 'quote_sent', array( 'reason' => $doc['number'] . ' → ' . $email ) );
 		$out             = MQP_REST_Documents::load( (int) $doc['id'] );
 		$out['sent_to']  = $email;
