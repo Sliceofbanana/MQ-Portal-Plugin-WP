@@ -6,6 +6,14 @@
 defined( 'ABSPATH' ) || exit;
 
 return array(
+	'1.33.3' => array(
+		'date'  => '2026-12-09',
+		'items' => array(
+			'Email to customer (invoices and quotations): when the email cannot be sent, the portal now says so, instead of "emailed to …". Before, a failed email still showed as sent, so customers did not get their invoice and nobody knew. Failed sends are in the activity log ("Could not email a quotation or invoice").',
+			'Every portal email now also has a plain-text version, so fewer emails land in spam or are rejected by Gmail and Yahoo.',
+			'If emails fail: in wp-admin install "WP Mail SMTP", connect your Hostinger mailbox, then send a test email from MQ Portal → System → Settings.',
+		),
+	),
 	'1.33.2' => array(
 		'date'  => '2026-12-03',
 		'items' => array(
