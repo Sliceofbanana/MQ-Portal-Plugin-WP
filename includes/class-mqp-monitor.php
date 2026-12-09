@@ -434,6 +434,7 @@ class MQP_Monitor {
 				'commissions_paid' => 'Paid commissions',
 				'quote_sent'       => 'Emailed a quotation to a customer',
 				'invoice_sent'     => 'Emailed an invoice to a customer',
+				'email_failed'     => 'Could not email a quotation or invoice',
 				'document_created' => 'Made a document',
 				'document_changed' => 'Changed a document\'s total',
 				'pos_sale'         => 'POS sale',

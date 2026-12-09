@@ -7,13 +7,41 @@ defined( 'ABSPATH' ) || exit;
  */
 class MQP_Mail {
 
+	/** Plain-text copy of the email being sent (see alt_body). */
+	private static $text = '';
+
 	public static function init() {
+		// Every portal email also carries a plain-text version: HTML-only emails are more often
+		// sent to spam (Gmail, Yahoo) or rejected.
+		add_action( 'phpmailer_init', array( __CLASS__, 'alt_body' ) );
 		// Emails from this site never come from "WordPress": the company name is the sender.
 		add_filter( 'wp_mail_from_name', array( __CLASS__, 'from_name' ), 20 );
 		// WordPress warns the OLD address when an email or password changes. Staff accounts made
 		// without an email have no old address, so that warning can only fail: skip it then.
 		add_filter( 'send_email_change_email', array( __CLASS__, 'has_old_email' ), 10, 2 );
 		add_filter( 'send_password_change_email', array( __CLASS__, 'has_old_email' ), 10, 2 );
+	}
+
+	public static function alt_body( $phpmailer ) {
+		if ( '' !== self::$text ) {
+			$phpmailer->AltBody = self::$text;
+		}
+	}
+
+	/** The email's HTML as readable plain text, with the button link written out. */
+	public static function to_text( $html, $button = null ) {
+		$html = preg_replace( '#<(head|style|script)\b.*?</\1>#is', '', $html );
+		$html = preg_replace( '#</(p|h1|h2|tr|div|table)>|<br\s*/?>#i', "\n", $html );
+		$html = preg_replace( '#</td>#i', '  ', $html );
+		$html = str_replace( '<span style="display:block', "\n<span style=\"display:block", $html );
+		$text = html_entity_decode( wp_strip_all_tags( $html ), ENT_QUOTES, 'UTF-8' );
+		$text = preg_replace( "/[ \t]+/", ' ', $text );
+		$text = preg_replace( "/ *\n */", "\n", $text );
+		$text = trim( preg_replace( "/\n{3,}/", "\n\n", $text ) );
+		if ( $button ) {
+			$text = str_replace( $button[0], $button[0] . ': ' . $button[1], $text );
+		}
+		return $text;
 	}
 
 	/** Sends WordPress's change notice only when the account had an email address to warn. */
@@ -69,8 +97,11 @@ class MQP_Mail {
 			. esc_html( $s['company_name'] ) . ' · ' . esc_html( $s['company_address'] ) . '<br>' . esc_html( $s['company_contact'] ) . '</td></tr>'
 			. '</table></td></tr></table></body></html>';
 
-		$headers = array( 'Content-Type: text/html; charset=UTF-8' );
-		return wp_mail( $to, $subject, $html, $headers );
+		$headers    = array( 'Content-Type: text/html; charset=UTF-8' );
+		self::$text = self::to_text( $html, $button );
+		$sent       = wp_mail( $to, $subject, $html, $headers );
+		self::$text = '';
+		return $sent;
 	}
 
 	/** Gold stars for an email (★ characters work in every mail app). */

@@ -439,15 +439,15 @@ class MQP_Quote {
 		return add_query_arg( 'mq_quote', rawurlencode( $token ), MQP_Domain::to_main( home_url( '/' ) ) );
 	}
 
+	/** Returns false when the email could not be sent. */
 	private static function email_customer( array $doc, $email, $link, $pricing ) {
 		$first = strtok( $doc['customer_name'], ' ' );
 		if ( $pricing ) {
-			MQP_Mail::send( $email, 'We received your quotation request ' . $doc['number'], 'Thank you, ' . $first . '!',
+			return MQP_Mail::send( $email, 'We received your quotation request ' . $doc['number'], 'Thank you, ' . $first . '!',
 				array( 'We received your quotation request ' . $doc['number'] . '. Our team is pricing the custom items and will get back to you within 24 hours with your quotation.', self::items_block( $doc ) ),
 				array( 'View your request', $link ) );
-			return;
 		}
-		MQP_Mail::send( $email, 'Your quotation ' . $doc['number'], 'Your quotation is ready',
+		return MQP_Mail::send( $email, 'Your quotation ' . $doc['number'], 'Your quotation is ready',
 			array( 'Hi ' . $first . ', here is your quotation ' . $doc['number'] . ', valid until ' . mysql2date( 'F j, Y', $doc['valid_until'] ) . '.', self::items_block( $doc ), 'Reply to this email or message us to place your order.' ),
 			array( 'View or print your quotation', $link ) );
 	}
@@ -465,6 +465,12 @@ class MQP_Quote {
 	}
 
 	/* ---------- Staff: send the priced quotation ---------- */
+
+	/** The email did not go out: say so to staff (instead of "emailed") and log it. */
+	private static function send_failed( array $doc, $email ) {
+		mqp_log( 'email_failed', array( 'result' => 'failed', 'reason' => $doc['number'] . ' → ' . $email ) );
+		return MQP_REST::error( 'The email to ' . $email . ' could not be sent. The site\'s email is not working: in wp-admin install "WP Mail SMTP", connect your Hostinger mailbox and send a test email (MQ Portal → System → Settings). Meanwhile send the ' . $doc['type'] . ' another way (Messenger or Viber).', 500 );
+	}
 
 	public static function send( WP_REST_Request $req ) {
 		global $wpdb;
@@ -488,7 +494,9 @@ class MQP_Quote {
 		}
 		// Invoices (e.g. an online order once priced): the updated invoice with the QR codes.
 		if ( $invoice ) {
-			MQP_Order::email_invoice( $doc, $email );
+			if ( ! MQP_Order::email_invoice( $doc, $email ) ) {
+				return self::send_failed( $doc, $email );
+			}
 			mqp_log( 'invoice_sent', array( 'reason' => $doc['number'] . ' → ' . $email ) );
 			$out            = MQP_REST_Documents::load( (int) $doc['id'] );
 			$out['sent_to'] = $email;
@@ -497,7 +505,9 @@ class MQP_Quote {
 		$token = $doc['public_token'] ? $doc['public_token'] : wp_generate_password( 32, false, false );
 		$wpdb->update( mqp_table( 'documents' ), array( 'public_token' => $token, 'status' => 'open', 'updated_at' => mqp_now() ), array( 'id' => (int) $doc['id'] ) );
 		$doc['status'] = 'open';
-		self::email_customer( $doc, $email, self::view_url( $token ), false );
+		if ( ! self::email_customer( $doc, $email, self::view_url( $token ), false ) ) {
+			return self::send_failed( $doc, $email );
+		}
 		mqp_log( 'quote_sent', array( 'reason' => $doc['number'] . ' → ' . $email ) );
 		$out             = MQP_REST_Documents::load( (int) $doc['id'] );
 		$out['sent_to']  = $email;

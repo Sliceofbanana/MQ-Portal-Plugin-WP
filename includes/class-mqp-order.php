@@ -1269,6 +1269,7 @@ html.mqo-lock,html.mqo-lock body{overflow:hidden!important}
 	/**
 	 * Staff → invoice → "Email to customer": the updated invoice with each line's price, the total,
 	 * what is paid and what is left, and the payment QR codes (like emailing a quotation).
+	 * Returns false when the email could not be sent.
 	 */
 	public static function email_invoice( array $doc, $email ) {
 		global $wpdb;
@@ -1298,18 +1299,22 @@ html.mqo-lock,html.mqo-lock body{overflow:hidden!important}
 			$blocks[] = 'To pay, scan one of these QR codes and pay ₱' . number_format( $balance, 2 ) . ', then send us the screenshot' . ( $order ? ' with your order number ' . $order['reference'] : '' ) . '.';
 			$blocks[] = self::qr_block();
 		}
-		$cfg = self::config();
-		MQP_Mail::send(
+		$cfg  = self::config();
+		$sent = MQP_Mail::send(
 			$email,
 			'Your invoice ' . $doc['number'] . ( $order ? ' — order ' . $order['reference'] : '' ),
 			$balance > 0 ? 'Your price is ready' : 'Your invoice',
 			array_values( array_filter( $blocks ) ),
 			$order ? array( 'See my order and pay', self::track_link( $order ) ) : ( $cfg['messenger_url'] ? array( 'Message us', $cfg['messenger_url'] ) : null )
 		);
+		if ( ! $sent ) {
+			return false;
+		}
 		$job_id = $order ? (int) $order['job_id'] : (int) $doc['job_id'];
 		if ( $job_id ) {
 			MQP_REST_Jobs::event( $job_id, 'note', '', '', 'Invoice ' . $doc['number'] . ' emailed to the customer (₱' . number_format( (float) $doc['total'], 2 ) . ')' );
 		}
+		return true;
 	}
 
 	/** Daily cron: removes files uploaded on the order page but never used in an order. */
