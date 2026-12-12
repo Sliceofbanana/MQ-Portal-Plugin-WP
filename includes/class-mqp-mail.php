@@ -10,16 +10,29 @@ class MQP_Mail {
 	/** Plain-text copy of the email being sent (see alt_body). */
 	private static $text = '';
 
+	/** Why the last send() failed, as the mail server or PHPMailer said it ('' = no error). */
+	private static $error = '';
+
 	public static function init() {
 		// Every portal email also carries a plain-text version: HTML-only emails are more often
 		// sent to spam (Gmail, Yahoo) or rejected.
 		add_action( 'phpmailer_init', array( __CLASS__, 'alt_body' ) );
+		add_action( 'wp_mail_failed', array( __CLASS__, 'failed' ) );
 		// Emails from this site never come from "WordPress": the company name is the sender.
 		add_filter( 'wp_mail_from_name', array( __CLASS__, 'from_name' ), 20 );
 		// WordPress warns the OLD address when an email or password changes. Staff accounts made
 		// without an email have no old address, so that warning can only fail: skip it then.
 		add_filter( 'send_email_change_email', array( __CLASS__, 'has_old_email' ), 10, 2 );
 		add_filter( 'send_password_change_email', array( __CLASS__, 'has_old_email' ), 10, 2 );
+	}
+
+	public static function failed( $error ) {
+		self::$error = is_wp_error( $error ) ? trim( $error->get_error_message() ) : 'Unknown error';
+	}
+
+	/** The reason the last send() failed, e.g. "SMTP Error: Could not authenticate." */
+	public static function last_error() {
+		return self::$error;
 	}
 
 	public static function alt_body( $phpmailer ) {
@@ -98,7 +111,8 @@ class MQP_Mail {
 			. '</table></td></tr></table></body></html>';
 
 		$headers    = array( 'Content-Type: text/html; charset=UTF-8' );
-		self::$text = self::to_text( $html, $button );
+		self::$text  = self::to_text( $html, $button );
+		self::$error = '';
 		$sent       = wp_mail( $to, $subject, $html, $headers );
 		self::$text = '';
 		return $sent;

@@ -91,7 +91,7 @@ class MQP_Privacy {
 			$in   = implode( ',', $customer_ids );
 			$docs = $wpdb->get_results( "SELECT id, type, job_id FROM $d WHERE customer_id IN ($in)", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL
 			foreach ( $docs as $doc ) {
-				$row = array( 'customer_id' => null, 'customer_contact' => '', 'customer_address' => '', 'public_token' => '', 'updated_at' => mqp_now() );
+				$row = array( 'customer_id' => null, 'customer_contact' => '', 'customer_address' => '', 'public_token' => '', 'emailed_to' => '', 'open_token' => '', 'updated_at' => mqp_now() );
 				if ( 'invoice' !== $doc['type'] ) {
 					$row['customer_name']    = self::REMOVED;
 					$row['customer_company'] = '';

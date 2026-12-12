@@ -202,10 +202,11 @@ class MQP_REST_Documents {
 	}
 
 	public static function format( $row ) {
-		$row               = mqp_cast_row( $row, array( 'id', 'brand_id', 'branch_id', 'customer_id', 'parent_id', 'upload_id', 'job_id', 'sales_person_id', 'created_by', 'version', 'updated_by' ), array( 'subtotal', 'discount', 'total', 'amount_paid' ) );
+		$row               = mqp_cast_row( $row, array( 'id', 'brand_id', 'branch_id', 'customer_id', 'parent_id', 'upload_id', 'job_id', 'sales_person_id', 'created_by', 'version', 'updated_by', 'open_count' ), array( 'subtotal', 'discount', 'total', 'amount_paid' ) );
 		$row['balance']    = mqp_money( $row['total'] - $row['amount_paid'] );
 		$row['created_by'] = mqp_user_brief( $row['created_by'] );
 		$row['sales_person'] = mqp_user_brief( $row['sales_person_id'] );
+		unset( $row['open_token'] ); // Only in the customer's email.
 		return $row;
 	}
 
