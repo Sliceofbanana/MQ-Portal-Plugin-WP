@@ -510,8 +510,9 @@ class MQP_Quote {
 
 	/** The email did not go out: say so to staff (instead of "emailed") and log it. */
 	private static function send_failed( array $doc, $email ) {
-		mqp_log( 'email_failed', array( 'result' => 'failed', 'reason' => $doc['number'] . ' → ' . $email ) );
-		return MQP_REST::error( 'The email to ' . $email . ' could not be sent. The site\'s email is not working: in wp-admin install "WP Mail SMTP", connect your Hostinger mailbox and send a test email (MQ Portal → System → Settings). Meanwhile send the ' . $doc['type'] . ' another way (Messenger or Viber).', 500 );
+		$why = MQP_Mail::last_error();
+		mqp_log( 'email_failed', array( 'result' => 'failed', 'reason' => $doc['number'] . ' → ' . $email . ( $why ? ' · ' . $why : '' ) ) );
+		return MQP_REST::error( 'The email to ' . $email . ' could not be sent.' . ( $why ? ' The mail server said: "' . $why . '".' : '' ) . ' If the site\'s email is not working: in wp-admin install "WP Mail SMTP", connect your Hostinger mailbox and send a test email (MQ Portal → System → Settings). Meanwhile send the ' . $doc['type'] . ' another way (Messenger or Viber).', 500 );
 	}
 
 	public static function send( WP_REST_Request $req ) {

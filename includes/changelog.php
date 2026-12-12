@@ -11,6 +11,7 @@ return array(
 		'items' => array(
 			'New: see when a customer opened an invoice or quotation email. Open the document: Details shows "Emailed" (when and to which address) and "Opened" (when, and how many times). The first open also adds a note on the job order.',
 			'It is a best guess: the email has a tiny invisible image, and "Opened" is recorded when the customer\'s email app loads it. Some apps hide images until the customer allows them (then it shows "Not yet" even if they read it), and Apple Mail can load images before the email is read.',
+			'When an email cannot be sent (Email to customer, Order ready), the message now shows what the mail server said, e.g. "SMTP Error: Could not authenticate.", so you know what to fix. It is also in the activity log.',
 			'Each new "Email to customer" starts "Opened" again for that email. Erasing a customer\'s data also removes the address it was emailed to.',
 		),
 	),

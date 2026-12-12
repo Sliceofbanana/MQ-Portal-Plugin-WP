@@ -511,7 +511,8 @@ class MQP_REST_Jobs {
 				$order  = $order ? MQP_Order::load( (int) $order ) : null;
 				$button = $order ? array( 'Track my order', MQP_Order::track_link( $order ) ) : null;
 				if ( ! MQP_Mail::send( $recipient, 'Your order ' . $job['order_ref'] . ' is ready', 'Your order is ready', array( $message ), $button ) ) {
-					return MQP_REST::error( 'The email could not be sent. Check the site\'s email settings, or notify the customer another way.', 500 );
+					$why = MQP_Mail::last_error();
+					return MQP_REST::error( 'The email could not be sent.' . ( $why ? ' The mail server said: "' . $why . '".' : '' ) . ' Check the site\'s email settings, or notify the customer another way.', 500 );
 				}
 				$update['notified_at']  = mqp_now();
 				$update['notified_via'] = 'Email';
