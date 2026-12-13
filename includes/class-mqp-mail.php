@@ -13,11 +13,16 @@ class MQP_Mail {
 	/** Why the last send() failed, as the mail server or PHPMailer said it ('' = no error). */
 	private static $error = '';
 
+	/** The mail server's last refusal during the current send, e.g. "550 5.7.1 Message rejected as spam". */
+	private static $reply = '';
+
 	public static function init() {
 		// Every portal email also carries a plain-text version: HTML-only emails are more often
 		// sent to spam (Gmail, Yahoo) or rejected.
 		add_action( 'phpmailer_init', array( __CLASS__, 'alt_body' ) );
 		add_action( 'wp_mail_failed', array( __CLASS__, 'failed' ) );
+		// PHPMailer's errors ("SMTP Error: data not accepted.") leave out what the server said; keep it.
+		add_action( 'phpmailer_init', array( __CLASS__, 'listen' ), PHP_INT_MAX );
 		// Emails from this site never come from "WordPress": the company name is the sender.
 		add_filter( 'wp_mail_from_name', array( __CLASS__, 'from_name' ), 20 );
 		// WordPress warns the OLD address when an email or password changes. Staff accounts made
@@ -27,7 +32,30 @@ class MQP_Mail {
 	}
 
 	public static function failed( $error ) {
-		self::$error = is_wp_error( $error ) ? trim( $error->get_error_message() ) : 'Unknown error';
+		self::$error = ( is_wp_error( $error ) ? trim( $error->get_error_message() ) : 'Unknown error' ) . ( '' !== self::$reply ? ' Server said: ' . self::$reply : '' );
+	}
+
+	/**
+	 * Every email sent over SMTP (e.g. WP Mail SMTP): keeps the server's error replies (4xx/5xx)
+	 * in memory only. Nothing is printed or stored unless the email fails. Left alone when
+	 * another plugin already turned on SMTP debugging (its own log then has the replies).
+	 */
+	public static function listen( $phpmailer ) {
+		self::$reply = '';
+		if ( 'smtp' !== $phpmailer->Mailer || $phpmailer->SMTPDebug ) {
+			return;
+		}
+		$phpmailer->SMTPDebug   = 2; // Client and server lines; only server errors are kept below.
+		$phpmailer->Debugoutput = function ( $line ) {
+			if ( preg_match( '/^SERVER -> CLIENT:\s*([45]\d\d[\s-].*)$/s', trim( (string) $line ), $m ) ) {
+				self::$reply = substr( trim( preg_replace( '/\s+/', ' ', $m[1] ) ), 0, 300 );
+			}
+		};
+	}
+
+	/** The server's last refusal during the current or last send ('' = none). */
+	public static function server_reply() {
+		return self::$reply;
 	}
 
 	/** The reason the last send() failed, e.g. "SMTP Error: Could not authenticate." */

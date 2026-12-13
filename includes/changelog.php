@@ -6,6 +6,12 @@
 defined( 'ABSPATH' ) || exit;
 
 return array(
+	'1.34.1' => array(
+		'date'  => '2026-12-13',
+		'items' => array(
+			'Email problems now show what the mail server answered. "SMTP Error: data not accepted." becomes e.g. "SMTP Error: data not accepted. Server said: 550 5.7.1 …", in System → Problems and in the portal\'s error, so you can see whether it was a sending limit, a spam block or something else.',
+		),
+	),
 	'1.34.0' => array(
 		'date'  => '2026-12-09',
 		'items' => array(
