@@ -337,7 +337,8 @@ class MQP_Monitor {
 	public static function mail_failed( $error ) {
 		$data    = is_wp_error( $error ) ? (array) $error->get_error_data() : array();
 		$subject = isset( $data['subject'] ) ? (string) $data['subject'] : '';
-		self::record( 'email', is_wp_error( $error ) ? $error->get_error_message() : 'An email could not be sent.', $subject ? "Subject: $subject" : '' );
+		$reply   = class_exists( 'MQP_Mail' ) ? MQP_Mail::server_reply() : '';
+		self::record( 'email', ( is_wp_error( $error ) ? $error->get_error_message() : 'An email could not be sent.' ) . ( $reply ? ' Server said: ' . $reply : '' ), $subject ? "Subject: $subject" : '' );
 	}
 
 	/** Records failed portal requests and writes the activity log for successful changes. */
